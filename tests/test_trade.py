@@ -114,6 +114,18 @@ class TradeTest(unittest.TestCase):
         out = trade.robust(rows, .3)
         self.assertEqual(out["variations"], 1000)
         self.assertIn(out["result"], ("GOOD", "NOT GOOD"))
+        self.assertEqual(out["weak_evidence"], out["typical_trades"] < 15)
+
+    def test_robust_few_trades_can_be_good_but_marked_weak(self):
+        # Long rises with sharp falls: the rule trades only a few times and avoids the falls.
+        price, rows = 100.0, []
+        for i in range(3750):
+            price *= 1.004 if i % 180 < 125 else .993
+            day = trade.date.fromordinal(trade.date(2011, 1, 1).toordinal() + int(i * 1.46))
+            rows.append({"date": str(day), "open": price, "high": price * 1.001, "low": price * .999, "close": price})
+        out = trade.robust(rows, .3)
+        self.assertTrue(5 <= out["typical_trades"] < 15, out)
+        self.assertEqual((out["result"], out["weak_evidence"]), ("GOOD", True), out)
 
     def test_live_plan_needs_green(self):
         trade.save("rules.json", {**trade.rules(), "live_allowed": ["swing"]})

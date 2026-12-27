@@ -306,10 +306,10 @@ def robust(rows, cost_pct):
     middle = lambda v: sorted(v)[len(v) // 2]
     hold = (closes[-1] / closes[split] - 1) * 100
     share = 100 * sum(v > 0 for v in late) / len(late)
-    good = share >= 60 and middle(late) > hold and middle(counts) >= 15 and middle(early) > 0
+    good = share >= 60 and middle(late) > hold and middle(counts) >= 5 and middle(early) > 0
     return {"result": "GOOD" if good else "NOT GOOD", "years": round(years, 1), "variations": len(late),
             "profitable_on_unseen_pct": round(share), "typical_unseen_return_pct": round(middle(late), 1),
-            "buy_and_hold_unseen_pct": round(hold, 1), "typical_trades": middle(counts),
+            "buy_and_hold_unseen_pct": round(hold, 1), "typical_trades": middle(counts), "weak_evidence": middle(counts) < 15,
             "best_early_variation_on_unseen_pct": round(late[early.index(max(early))], 1)}
 
 

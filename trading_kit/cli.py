@@ -26,7 +26,8 @@ def test(symbols):
             print(f"{symbol:<12}{r['result']}")
             continue
         print(f"{symbol:<12}{r['result']:<18}{r['profitable_on_unseen_pct']:>10}%{r['typical_unseen_return_pct']:>9}%"
-              f"{r['buy_and_hold_unseen_pct']:>13}%{r['typical_trades']:>8}  {history[-1]['date']}")
+              f"{r['buy_and_hold_unseen_pct']:>13}%{r['typical_trades']:>8}  {history[-1]['date']}"
+              + ("  WEAK EVIDENCE (few trades)" if r["weak_evidence"] else ""))
     print("\nThis tests one breakout rule on past prices. It is not advice and not a full safety check.")
 
 

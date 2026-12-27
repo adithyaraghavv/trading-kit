@@ -44,7 +44,9 @@ It says **GOOD** only if, on the last third of the history:
 
 - at least 60% of variations made money
 - the typical variation beat simply buying and holding
-- there were enough trades, and the typical variation also made money in the earlier years
+- the typical variation made at least 5 trades, and also made money in the earlier years
+
+With fewer than 15 typical trades the result is marked **WEAK EVIDENCE**: too few trades to trust much, even if it says GOOD.
 
 Otherwise **NOT GOOD**, or **NOT ENOUGH DATA**. It judges the typical result, not the luckiest one. A swing trade cannot be GREEN without a GOOD.
 

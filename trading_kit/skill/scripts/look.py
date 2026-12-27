@@ -309,6 +309,8 @@ def look(symbol, stop=None, target=None, days=10, today=None):
     detail = test["result"]
     if known is not None:
         detail += f", {test['profitable_on_unseen_pct']}% of {test['variations']} variations made money"
+        if test["weak_evidence"]:
+            detail += ", WEAK EVIDENCE (few trades)"
     checks.append(("15-year history test", known, detail))
     if r.get("capital", 0) > 0:
         qty = trade.size(r, "swing", entry, stop)
