@@ -132,5 +132,46 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(trade.backtest(data["ABC"], 5, 3, 0)["trades"], 1)
 
 
+
+
+class TimeMachineTest(unittest.TestCase):
+    def rows(self, high, low):
+        return [{"open": 100, "high": high, "low": low, "close": 100} for _ in range(300)]
+
+    def test_levels(self):
+        import look
+        self.assertEqual(look.time_machine(self.rows(101, 99), 100, 95, 110)["neither_pct"], 100)
+        self.assertEqual(look.time_machine(self.rows(120, 99), 100, 95, 110)["target_first_pct"], 100)
+        # One day that touches both counts as stop first.
+        self.assertEqual(look.time_machine(self.rows(120, 90), 100, 95, 110)["stop_first_pct"], 100)
+
+    def test_intraday_levels(self):
+        import look
+        bars = [{"day": f"2026-12-{d:02}", "time": t, "open": 100, "high": 101, "low": 99, "close": 100}
+                for d in range(1, 21) for t in ("09:15", "09:20", "09:25")]
+        self.assertEqual(look.intraday_machine(bars, "", 100, 95, 110)["neither_pct"], 100)
+        self.assertEqual(look.intraday_machine(bars, "09:15", 100, 95, 110)["steps"], 2)
+        self.assertEqual(look.intraday_machine(bars, "", 100, 99.5, 100.5)["stop_first_pct"], 100)
+        self.assertIsNone(look.intraday_machine(bars, "15:25", 100, 95, 110))
+
+    def test_signal_states(self):
+        import look
+        from datetime import datetime, timedelta, timezone
+        india = timezone(timedelta(hours=5, minutes=30))
+        def bar(t, high, low, close):
+            return {"day": "2026-12-28", "time": t, "open": close, "high": high, "low": low, "close": close}
+        def at(h, m):
+            return datetime(2026, 12, 28, h, m, tzinfo=india)
+        first = [bar(t, 101, 99, 100) for t in ("09:15", "09:20", "09:25")]
+        self.assertEqual(look.signal(first, at(9, 30))[0], "WAITING")
+        up = first + [bar("09:30", 102.5, 100, 102)]
+        self.assertEqual(look.signal(up, at(9, 34))[0], "WAITING")  # candle not finished
+        state, v = look.signal(up, at(9, 35))
+        self.assertEqual((state, v["entry"], v["stop"], v["target"]), ("TRIGGERED", 102, 99, 106.5))
+        self.assertEqual(look.signal(up + [bar("09:35", 107, 101, 106)], at(9, 40))[0], "TARGET HIT")
+        self.assertEqual(look.signal(up + [bar("09:35", 107, 98, 100)], at(9, 40))[0], "STOP HIT")
+        self.assertEqual(look.signal(first, at(14, 35))[0], "EXPIRED")
+
+
 if __name__ == "__main__":
     unittest.main()

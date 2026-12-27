@@ -108,6 +108,27 @@ These defaults are starting points, not advice.
 - **TradingView MCP (optional):** needs a paid TradingView plan. Connect `https://mcp.tradingview.com/mcp`.
 - **NSE daily price files (bhavcopy):** download from NSE after checking its terms, unzip them into one folder. `breadth` and `screen` need at least 50 days.
 
+## Check a stock
+
+In Claude Code, type `check TCS`. It fetches the prices, then runs: scanner and risk checks, a 10,000-run replay ("time machine"), headlines, and a PASS or BLOCK verdict. Claude then checks news and dates. For intraday, type `check TCS intraday`: 5-minute prices, today's average price, your daily limits, and a replay of the rest of the day. Or run it yourself: `python -m trading_kit.cli look TCS` (add `--intraday`).
+
+## Watch during market hours
+
+`python -m trading_kit.cli watch TCS RELIANCE INFY`
+
+Alerts when a 5-minute candle closes above the first 15 minutes' high (TRIGGERED), then STOP HIT or TARGET HIT. It places no orders. The rule has not been shown to be profitable; paper trade first.
+
+## Test any stock with one command
+
+On your own computer (needs internet):
+
+```powershell
+python -m pip install yfinance https://github.com/adithyaraghavv/trading-kit/archive/refs/heads/main.zip
+python -m trading_kit.cli test INFY RELIANCE TCS
+```
+
+It downloads each stock's history, saves it in `trading/history/`, and prints one line per stock. yfinance is an unofficial source; check important prices against NSE.
+
 ## Install
 
 Add to your Claude Code environment setup script, then start a new session and type `/trading-kit`:

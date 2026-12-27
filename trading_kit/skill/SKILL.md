@@ -8,6 +8,7 @@ Ask which style (swing, long-term or intraday) if it is not clear. Pick the job,
 
 | Job | When | File |
 |---|---|---|
+| check-stock | "Check TCS" or any one stock named: fetch data, scan, replay, news, verdict. No files needed from the user. | `steps/check-stock.md` |
 | look-into-market | "Look into the market" or "should I check this trade?": market, checks, both sides, verdict. | `steps/brainstorm.md` |
 | history-test | 1000 variations of a breakout rule on up to 15 years. | `steps/history-test.md` |
 | pre-trade-check | Run every check before any trade. | `steps/pre-trade-check.md` |
