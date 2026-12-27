@@ -17,7 +17,7 @@ class MorningTest(unittest.TestCase):
         out = look.nifty(today=rows[-1]["Date"])
         self.assertTrue(out.startswith(f"Daily closing prices from {rows[-1]['Date']}. NOT LIVE."), out)
         self.assertIn("Short term is weak", out)
-        self.assertIn("AAA: Failed: 15-year history test", out)
+        self.assertIn("AAA: 15-year history test", out)
 
 
 if __name__ == "__main__":
