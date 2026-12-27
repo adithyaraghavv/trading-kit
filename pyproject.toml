@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trading-kit"
+version = "0.1.0"
+requires-python = ">=3.9"
+
+[project.scripts]
+trading-kit = "trading_kit.cli:main"
+
+[tool.setuptools]
+packages = ["trading_kit"]
+
+[tool.setuptools.package-data]
+trading_kit = ["skill/*", "skill/*/*"]

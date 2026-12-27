@@ -1,0 +1,4 @@
+trading/
+__pycache__/
+*.egg-info/
+build/
