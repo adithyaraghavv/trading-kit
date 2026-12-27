@@ -172,6 +172,29 @@ class TimeMachineTest(unittest.TestCase):
         self.assertEqual(look.signal(up + [bar("09:35", 107, 98, 100)], at(9, 40))[0], "STOP HIT")
         self.assertEqual(look.signal(first, at(14, 35))[0], "EXPIRED")
 
+    def test_nifty_list_and_report(self):
+        import look
+        from datetime import date, timedelta
+        self.assertEqual(len(set(look.nifty_symbols())), 50)
+        def fake(step):
+            def download(ticker, period="max"):
+                return [{"Date": (date(2026, 12, 24) - timedelta(days=299 - i)).isoformat(),
+                         "Close": 1000 + step * i} for i in range(300)]
+            return download
+        real_download, real_look, real_load = look.download, look.look, look.trade.load
+        try:
+            look.trade.load = lambda name, default: default
+            look.download = fake(-1)
+            self.assertIn("BLOCK new buys. The market is weak", look.nifty(today="2026-12-25"))
+            look.download = fake(1)
+            look.look = lambda symbol, today=None: "VERDICT: PASS on automatic checks only."
+            out = look.nifty(today="2026-12-25")
+            self.assertIn("NIFTY 50: STRONG", out)
+            self.assertIn("TCS", out)
+            self.assertIn("Prices are old", look.nifty(today="2027-01-20"))
+        finally:
+            look.download, look.look, look.trade.load = real_download, real_look, real_load
+
 
 if __name__ == "__main__":
     unittest.main()

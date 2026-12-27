@@ -18,8 +18,8 @@ def yf():
     return yfinance
 
 
-def download(ticker):
-    frame = yf().Ticker(ticker).history(period="max")
+def download(ticker, period="max"):
+    frame = yf().Ticker(ticker).history(period=period)
     keys = ("Open", "High", "Low", "Close", "Volume")
     return [{"Date": day.strftime("%Y-%m-%d"), **{k: row[k] for k in keys}} for day, row in frame.iterrows()]
 
@@ -336,12 +336,117 @@ def look(symbol, stop=None, target=None, days=10, today=None):
     return "\n".join(out + ["", "VERDICT: " + verdict, "Not advice. No order is placed."])
 
 
+def nifty_symbols():
+    text = (Path(__file__).parent.parent / "templates" / "nifty50.txt").read_text()
+    return [w for line in text.splitlines() if not line.startswith("#") for w in line.split()]
+
+
+def averages(closes):
+    return {n: sum(closes[-n:]) / n for n in (20, 50, 200) if len(closes) >= n}
+
+
+def nifty(today=None):
+    """Morning report: market direction, which Nifty 50 stocks pass, and stops or targets hit."""
+    today = today or date.today().isoformat()
+    index = download("^NSEI", "2y")
+    if len(index) < 200:
+        return "NIFTY 50: NO DATA. Verdict: BLOCK new buys until prices can be fetched."
+    closes = [x["Close"] for x in index]
+    price, avg = closes[-1], averages(closes)
+    above, trending, missing, latest = 0, [], [], {}
+    for symbol in nifty_symbols():
+        try:
+            rows = download(symbol + ".NS", "2y")
+        except Exception:
+            rows = []
+        if len(rows) < 200:
+            missing.append(symbol)
+            continue
+        c = [x["Close"] for x in rows]
+        a = averages(c)
+        latest[symbol] = c[-1]
+        above += c[-1] > a[50]
+        if c[-1] > a[50] and c[-1] > a[200]:
+            trending.append(symbol)
+    counted = len(latest)
+    share = 100 * above / counted if counted else 0
+    index_up, broad = price > avg[50], share >= 50
+    mood = "STRONG" if index_up and broad else "WEAK" if not index_up and not broad else "MIXED"
+    age = (date.fromisoformat(today) - date.fromisoformat(index[-1]["Date"])).days
+    stale = not 0 <= age <= 4 or counted < 45
+
+    out = [f"NIFTY 50: {mood}   {price:.0f} on {index[-1]['Date']} ({(price / closes[-2] - 1) * 100:+.2f}% on the day)"]
+    out += [f"  {'above' if price > v else 'below'} its {n}-day average ({v:.0f})" for n, v in avg.items()]
+    out.append(f"  {above} of {counted} stocks are above their 50-day average")
+    if missing:
+        out.append("  no data for: " + ", ".join(missing))
+
+    passed = []
+    if mood == "STRONG" and not stale:
+        for symbol in trending:
+            try:
+                report = look(symbol, today=today)
+            except (Exception, SystemExit) as e:
+                if "not installed" in str(e):
+                    raise
+                continue
+            verdict = next((x for x in report.splitlines() if x.startswith("VERDICT:")), "")
+            if verdict.startswith("VERDICT: PASS") or verdict == "VERDICT: INCOMPLETE. Not checked: your position size":
+                passed.append(symbol)
+    if stale:
+        out += ["", "VERDICT: BLOCK new buys. Prices are old or too many are missing."]
+    elif mood != "STRONG":
+        out += ["", f"VERDICT: BLOCK new buys. The market is {mood.lower()}."]
+    elif passed:
+        out += ["", "VERDICT: market check passed.", "Passed all automatic price checks: " + ", ".join(passed),
+                "Next: ask to check one of them, so news and dates are looked at."]
+    else:
+        out += ["", "VERDICT: market check passed, but no stock passed the other checks today."]
+
+    out += ["", "YOUR RECORDED TRADES"]
+    open_trades = [t for t in trade.load("journal.json", []) if t["exit"] is None]
+    for t in open_trades:
+        symbol = t["symbol"]
+        try:
+            now = latest.get(symbol) or download(symbol + ".NS", "5d")[-1]["Close"]
+        except Exception:
+            out.append(f"  {symbol}: no price, check it yourself")
+            continue
+        long = t["side"] == "buy"
+        state = "open"
+        if t.get("stop") and (now <= t["stop"] if long else now >= t["stop"]):
+            state = "STOP HIT"
+        elif t.get("target") and (now >= t["target"] if long else now <= t["target"]):
+            state = "TARGET HIT"
+        out.append(f"  {symbol}: {state}, price {now:.2f}, entry {t['entry']}, stop {t.get('stop')}" + (" (paper)" if t["paper"] else ""))
+    if not open_trades:
+        out.append("  none recorded")
+    out += ["", "Rules passed or failed, not advice. Prices can be late. You place any order in Groww."]
+    return "\n".join(out)
+
+
+def set_capital(amount):
+    """Create trading/rules.json from the template, or update only the capital."""
+    if amount <= 0:
+        sys.exit("Capital must be above zero")
+    template = json.loads((Path(__file__).parent.parent / "templates" / "rules.json").read_text())
+    r = trade.load("rules.json", None) or template
+    r["capital"] = amount
+    trade.save("rules.json", r)
+    print(f"Capital set to {amount:.0f} in trading/rules.json")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="look")
-    p.add_argument("symbol"); p.add_argument("--stop", type=float); p.add_argument("--target", type=float)
+    p.add_argument("symbol", nargs="?"); p.add_argument("--nifty", action="store_true"); p.add_argument("--stop", type=float); p.add_argument("--target", type=float)
     p.add_argument("--days", type=int, default=10)
     p.add_argument("--intraday", action="store_true")
     a = p.parse_args(argv)
+    if a.nifty:
+        print(nifty())
+        return
+    if not a.symbol:
+        sys.exit("Give a stock symbol, or --nifty")
     if a.intraday:
         print(look_intraday(a.symbol, a.stop, a.target))
     else:

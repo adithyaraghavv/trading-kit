@@ -112,6 +112,12 @@ These defaults are starting points, not advice.
 
 In Claude Code, type `check TCS`. It fetches the prices, then runs: scanner and risk checks, a 10,000-run replay ("time machine"), headlines, and a PASS or BLOCK verdict. Claude then checks news and dates. For intraday, type `check TCS intraday`: 5-minute prices, today's average price, your daily limits, and a replay of the rest of the day. Or run it yourself: `python -m trading_kit.cli look TCS` (add `--intraday`).
 
+## Morning report
+
+In Claude Code on your computer, type: `good morning, check nifty 50 today`. It reports whether the market is strong, mixed or weak, which Nifty 50 stocks pass the automatic checks, and whether any recorded trade hit its stop or target.
+
+First time: `python -m trading_kit.cli setup` and `python -m trading_kit.cli capital 100000` (your own figure). Without Claude: `python -m trading_kit.cli nifty`.
+
 ## Watch during market hours
 
 `python -m trading_kit.cli watch TCS RELIANCE INFY`

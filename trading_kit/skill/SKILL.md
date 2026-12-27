@@ -1,6 +1,6 @@
 ---
 name: trading-kit
-description: Adi's research and discipline kit for Indian stocks - swing, long-term and intraday. Market check, screening, company briefs, position size, trade plans, journal and backtests. Use when the user types /trading-kit or asks to plan or review a trade. It never places orders or gives buy or sell calls.
+description: Adi's research and discipline kit for Indian stocks - swing, long-term and intraday. Use for "good morning, check Nifty 50 today", "check TCS", or "is it safe to buy or sell". Market check, screening, company briefs, position size, trade plans, journal and backtests. Use when the user types /trading-kit or asks to plan or review a trade. It never places orders or gives buy or sell calls.
 ---
 # trading-kit
 
@@ -8,6 +8,7 @@ Ask which style (swing, long-term or intraday) if it is not clear. Pick the job,
 
 | Job | When | File |
 |---|---|---|
+| morning | A greeting with "check Nifty", "check the market today", or "what can I buy or sell today". | `steps/morning.md` |
 | check-stock | "Check TCS" or any one stock named: fetch data, scan, replay, news, verdict. No files needed from the user. | `steps/check-stock.md` |
 | look-into-market | "Look into the market" or "should I check this trade?": market, checks, both sides, verdict. | `steps/brainstorm.md` |
 | history-test | 1000 variations of a breakout rule on up to 15 years. | `steps/history-test.md` |
@@ -21,6 +22,9 @@ Ask which style (swing, long-term or intraday) if it is not clear. Pick the job,
 | backtest | Test the breakout rule on past data. | `steps/backtest.md` |
 | long-term-review | Check a holding every quarter. | `steps/long-term-review.md` |
 | intraday-routine | Before, during and after the day. | `steps/intraday-routine.md` |
+
+## Python
+Run scripts with the folder's own environment if there is one (`yf312\Scripts\python` on Windows), because it has yfinance. Otherwise `python`.
 
 ## Setup
 If `trading/rules.json` is missing, copy `templates/rules.json` there and set `capital` and the limits with the user. Keep `trading/` out of git.

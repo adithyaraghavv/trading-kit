@@ -42,10 +42,14 @@ def main():
             return look.watch(sys.argv[2:])
         except KeyboardInterrupt:
             return print("Stopped.")
+    if sys.argv[1:] == ["nifty"] or (sys.argv[1:2] == ["capital"] and len(sys.argv) == 3):
+        sys.path.insert(0, str(Path(__file__).parent / "skill" / "scripts"))
+        import look
+        return print(look.nifty()) if sys.argv[1] == "nifty" else look.set_capital(float(sys.argv[2]))
     if sys.argv[1:2] == ["test"] and sys.argv[2:]:
         return test(sys.argv[2:])
     if sys.argv[1:] != ["setup"]:
-        sys.exit("Usage: trading-kit setup | trading-kit look SYMBOL | trading-kit watch SYMBOL [SYMBOL ...] | trading-kit test SYMBOL [SYMBOL ...]")
+        sys.exit("Usage: trading-kit setup | trading-kit nifty | trading-kit capital AMOUNT | trading-kit look SYMBOL | trading-kit watch SYMBOL [SYMBOL ...] | trading-kit test SYMBOL [SYMBOL ...]")
     dest = Path.home() / ".claude" / "skills" / "trading-kit"
     shutil.rmtree(dest, ignore_errors=True)
     shutil.copytree(Path(__file__).parent / "skill", dest,
