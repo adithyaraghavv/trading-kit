@@ -377,13 +377,18 @@ def nifty(today=None):
     age = (date.fromisoformat(today) - date.fromisoformat(index[-1]["Date"])).days
     stale = not 0 <= age <= 4 or counted < 45
 
-    out = [f"NIFTY 50: {mood}   {price:.0f} on {index[-1]['Date']} ({(price / closes[-2] - 1) * 100:+.2f}% on the day)"]
+    out = [f"Daily closing prices from {index[-1]['Date']}. NOT LIVE.",
+           f"NIFTY 50: {mood}   {price:.0f} on {index[-1]['Date']} ({(price / closes[-2] - 1) * 100:+.2f}% on the day)"]
     out += [f"  {'above' if price > v else 'below'} its {n}-day average ({v:.0f})" for n, v in avg.items()]
     out.append(f"  {above} of {counted} stocks are above their 50-day average")
+    if mood == "STRONG":
+        weak = (["it fell on the last day"] if price < closes[-2] else []) + (["it is below its 20-day average"] if price < avg[20] else [])
+        if weak:
+            out.append("  STRONG means the longer trend is up. Short term is weak: " + " and ".join(weak) + ".")
     if missing:
         out.append("  no data for: " + ", ".join(missing))
 
-    passed = []
+    passed, reasons = [], []
     if mood == "STRONG" and not stale:
         for symbol in trending:
             try:
@@ -391,10 +396,14 @@ def nifty(today=None):
             except (Exception, SystemExit) as e:
                 if "not installed" in str(e):
                     raise
+                reasons.append(f"  {symbol}: could not be checked")
                 continue
             verdict = next((x for x in report.splitlines() if x.startswith("VERDICT:")), "")
             if verdict.startswith("VERDICT: PASS") or verdict == "VERDICT: INCOMPLETE. Not checked: your position size":
                 passed.append(symbol)
+            else:
+                why = verdict.split(": ", 2)[-1] if verdict else report.split(": ", 1)[-1]
+                reasons.append(f"  {symbol}: {why}")
     if stale:
         out += ["", "VERDICT: BLOCK new buys. Prices are old or too many are missing."]
     elif mood != "STRONG":
@@ -404,6 +413,9 @@ def nifty(today=None):
                 "Next: ask to check one of them, so news and dates are looked at."]
     else:
         out += ["", "VERDICT: market check passed, but no stock passed the other checks today."]
+
+    if reasons:
+        out += ["", "WHY THE OTHER UPTREND STOCKS DID NOT PASS"] + reasons
 
     out += ["", "YOUR RECORDED TRADES"]
     open_trades = [t for t in trade.load("journal.json", []) if t["exit"] is None]
