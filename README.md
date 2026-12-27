@@ -36,6 +36,20 @@ Say `/trading-kit look into the market`.
 4. Argues both sides: for, against, risk, events, and whether you are chasing.
 5. Ends with GREEN, RED or INCOMPLETE. The discussion can lower a verdict, never raise it.
 
+## 15-year history test
+
+Tries **1,000 variations** of a breakout rule on up to 15 years of one stock (at least 10 needed).
+
+It says **GOOD** only if, on the last third of the history:
+
+- at least 60% of variations made money
+- the typical variation beat simply buying and holding
+- there were enough trades, and the typical variation also made money in the earlier years
+
+Otherwise **NOT GOOD**, or **NOT ENOUGH DATA**. It judges the typical result, not the luckiest one. A swing trade cannot be GREEN without a GOOD.
+
+You supply the file (`INFY.csv` with Date, Open, High, Low, Close), adjusted for splits and bonuses. It does not test intraday trading, taxes or slippage.
+
 ## Pre-trade check
 
 Run before any trade. It gives one verdict:

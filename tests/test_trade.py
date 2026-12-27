@@ -76,9 +76,33 @@ class TradeTest(unittest.TestCase):
                 price = 70.5 + i * .5
                 f.write(f"{trade.date.fromordinal(start + i)},ABC,EQ,{price},{price + 1},{price - 1},{price},2000000\n")
         ok = [x for k in ("events", "news", "surveillance", "company") for x in ("--verified", f"{k}=pass:test")]
+        history = os.path.join(self.tmp.name, "ABC.csv")
+        self.write_history(history, lambda i: 100 * 1.001 ** i if i < 3000 else 100 * 1.001 ** 3000)
+        self.assertIn("INCOMPLETE.", self.check("--data", folder, *ok))
+        good = {"result": "GOOD"}
+        original, trade.robust = trade.robust, lambda rows, cost: good
+        self.addCleanup(setattr, trade, "robust", original)
+        ok += ["--history", history]
         self.assertIn("GREEN.", self.check("--data", folder, *ok))
         self.assertIn("RED.", self.check("--data", folder, *ok, "--verified", "news=fail:test"))
         self.assertIn("INCOMPLETE.", self.check("--data", folder, *ok, "--verified", "news=pass:"))
+
+    def write_history(self, path, price, days=3900):
+        with open(path, "w") as f:
+            f.write("Date,Open,High,Low,Close\n")
+            for i in range(days):
+                p = price(i)
+                day = trade.date.fromordinal(trade.date(2011, 1, 1).toordinal() + int(i * 1.45))
+                f.write(f"{day},{p},{p * 1.01},{p * .99},{p}\n")
+
+    def test_robust_verdicts(self):
+        path = os.path.join(self.tmp.name, "ABC.csv")
+        self.write_history(path, lambda i: 100 * .999 ** i)
+        self.assertEqual(trade.robust(trade.read_history(path, "abc"), .3)["result"], "NOT GOOD")
+        self.write_history(path, lambda i: 100 + i % 7, 500)
+        self.assertEqual(trade.robust(trade.read_history(path, "abc"), .3)["result"], "NOT ENOUGH DATA")
+        with self.assertRaises(SystemExit):
+            trade.read_history(path, "xyz")
 
     def test_live_plan_needs_green(self):
         trade.save("rules.json", {**trade.rules(), "live_allowed": ["swing"]})

@@ -9,6 +9,7 @@ Ask which style (swing, long-term or intraday) if it is not clear. Pick the job,
 | Job | When | File |
 |---|---|---|
 | look-into-market | "Look into the market" or "should I check this trade?": market, checks, both sides, verdict. | `steps/brainstorm.md` |
+| history-test | 1000 variations of a breakout rule on up to 15 years. | `steps/history-test.md` |
 | pre-trade-check | Run every check before any trade. | `steps/pre-trade-check.md` |
 | market-check | Is the market broadly strong or weak? | `steps/market-check.md` |
 | screener | Filter NSE stocks by the user's rules. | `steps/screener.md` |

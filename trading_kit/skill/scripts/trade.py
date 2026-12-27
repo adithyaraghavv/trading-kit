@@ -246,6 +246,73 @@ def backtest(rows, entry_days, exit_days, cost_pct):
             "worst_drop_pct": drop * 100, "buy_and_hold_pct": (rows[-1]["close"] / start - 1) * 100}
 
 
+def read_history(path, symbol):
+    """One stock's daily CSV (Date, Open, High, Low, Close), adjusted for splits and bonuses. Last 15 years."""
+    if not os.path.basename(path).upper().startswith(symbol.upper()):
+        sys.exit(f"The history file name must start with {symbol.upper()}")
+    rows = {}
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        for raw in csv.DictReader(f, skipinitialspace=True):
+            row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items()}
+            try:
+                day = parse_date(row["date"][:11].strip())
+                item = {k: float(row[k].replace(",", "")) for k in ("open", "high", "low", "close")}
+            except KeyError as e:
+                sys.exit(f"{path}: no {e.args[0]} column")
+            except ValueError:
+                continue  # blank or "null" rows
+            if min(item.values()) > 0:
+                rows[day] = {"date": day, **item}
+    out = [rows[d] for d in sorted(rows)]
+    if out:
+        cut = f"{int(out[-1]['date'][:4]) - 15}{out[-1]['date'][4:]}"
+        out = [x for x in out if x["date"] >= cut]
+    return out
+
+
+def robust(rows, cost_pct):
+    """1000 breakout variations. Judged on the last third, and on the typical variation, not the best."""
+    n = len(rows)
+    years = (date.fromisoformat(rows[-1]["date"]) - date.fromisoformat(rows[0]["date"])).days / 365.25 if n else 0
+    if years < 10 or n < 2000:
+        return {"result": "NOT ENOUGH DATA", "years": round(years, 1)}
+    opens, closes = [x["open"] for x in rows], [x["close"] for x in rows]
+    highs, lows = [x["high"] for x in rows], [x["low"] for x in rows]
+    entries, exits, split = range(10, 210, 5), range(5, 55, 2), n * 2 // 3
+    top = {e: [max(highs[i - e:i]) if i >= e else None for i in range(n)] for e in entries}
+    bottom = {x: [min(lows[i - x:i]) if i >= x else None for i in range(n)] for x in exits}
+
+    def run(e, x, start, end):
+        equity, bought, count = 1.0, None, 0
+        for i in range(max(start, e), end - 1):
+            if bought is None:
+                if closes[i] > top[e][i]:
+                    bought = opens[i + 1]
+            elif closes[i] < bottom[x][i]:
+                equity *= 1 + opens[i + 1] / bought - 1 - cost_pct / 100
+                bought, count = None, count + 1
+        if bought is not None:
+            equity *= 1 + closes[end - 1] / bought - 1 - cost_pct / 100
+            count += 1
+        return (equity - 1) * 100, count
+
+    early, late, counts = [], [], []
+    for e in entries:
+        for x in exits:
+            early.append(run(e, x, 0, split)[0])
+            result, count = run(e, x, split, n)
+            late.append(result)
+            counts.append(count)
+    middle = lambda v: sorted(v)[len(v) // 2]
+    hold = (closes[-1] / closes[split] - 1) * 100
+    share = 100 * sum(v > 0 for v in late) / len(late)
+    good = share >= 60 and middle(late) > hold and middle(counts) >= 15 and middle(early) > 0
+    return {"result": "GOOD" if good else "NOT GOOD", "years": round(years, 1), "variations": len(late),
+            "profitable_on_unseen_pct": round(share), "typical_unseen_return_pct": round(middle(late), 1),
+            "buy_and_hold_unseen_pct": round(hold, 1), "typical_trades": middle(counts),
+            "best_early_variation_on_unseen_pct": round(late[early.index(max(early))], 1)}
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     s = p.add_subparsers(dest="cmd", required=True)
@@ -253,6 +320,7 @@ def main(argv=None):
         a = s.add_parser(name)
         if name == "check":
             a.add_argument("symbol"); a.add_argument("--target", type=float); a.add_argument("--data")
+            a.add_argument("--history")
             a.add_argument("--verified", action="append", default=[], metavar="key=pass|fail:source")
             a.add_argument("--paper", action="store_true")
         if name == "plan":
@@ -275,6 +343,7 @@ def main(argv=None):
         if name == "backtest":
             a.add_argument("symbol"); a.add_argument("--entry-days", type=int, default=20)
             a.add_argument("--exit-days", type=int, default=10)
+    a = s.add_parser("robust"); a.add_argument("history"); a.add_argument("symbol")
     args = p.parse_args(argv)
     today = date.today().isoformat()
 
@@ -296,6 +365,10 @@ def main(argv=None):
             results = [("your rules", not problems, "; ".join(problems) or summary)]
             data = read_prices(args.data) if args.data else None
             results += data_checks(data, args.symbol.upper(), args.style, args.entry, args.stop, qty, today, args.side)
+            if args.style == "swing":
+                test = robust(read_history(args.history, args.symbol), r["round_trip_cost_pct"]) if args.history else None
+                known = {"GOOD": True, "NOT GOOD": False}.get(test["result"]) if test else None
+                results.append(("long history test", known, json.dumps(test) if test else "no history file given"))
             results += manual_checks(args.style, dict(v.split("=", 1) for v in args.verified if "=" in v))
             for name, ok, detail in results:
                 print(f"[{'PASS' if ok else 'FAIL' if ok is False else '????'}] {name}: {detail}")
@@ -345,6 +418,9 @@ def main(argv=None):
     elif args.cmd == "breadth":
         pct, n = breadth(read_prices(args.folder), args.days)
         print(f"{pct:.0f}% of {n} stocks are above their {args.days}-day average")
+    elif args.cmd == "robust":
+        out = robust(read_history(args.history, args.symbol), rules()["round_trip_cost_pct"])
+        print(json.dumps(out, indent=2))
     elif args.cmd == "backtest":
         rows = read_prices(args.folder).get(args.symbol.upper())
         if not rows or len(rows) <= args.entry_days + 1:
