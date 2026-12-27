@@ -284,7 +284,7 @@ def robust(rows, cost_pct):
 
     def run(e, x, start, end):
         equity, bought, count = 1.0, None, 0
-        for i in range(max(start, e), end - 1):
+        for i in range(max(start, e, x), end - 1):
             if bought is None:
                 if closes[i] > top[e][i]:
                     bought = opens[i + 1]

@@ -1,4 +1,4 @@
-import contextlib, io, json, os, sys, tempfile, unittest
+import contextlib, io, json, os, random, sys, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "trading_kit", "skill", "scripts"))
 import trade
 
@@ -103,6 +103,17 @@ class TradeTest(unittest.TestCase):
         self.assertEqual(trade.robust(trade.read_history(path, "abc"), .3)["result"], "NOT ENOUGH DATA")
         with self.assertRaises(SystemExit):
             trade.read_history(path, "xyz")
+
+    def test_robust_runs_on_up_and_down_prices(self):
+        rng, price = random.Random(1), 100.0
+        rows = []
+        for i in range(3750):
+            price *= 1 + rng.gauss(.0004, .018)
+            day = trade.date.fromordinal(trade.date(2011, 1, 1).toordinal() + int(i * 1.46))
+            rows.append({"date": str(day), "open": price, "high": price * 1.01, "low": price * .99, "close": price})
+        out = trade.robust(rows, .3)
+        self.assertEqual(out["variations"], 1000)
+        self.assertIn(out["result"], ("GOOD", "NOT GOOD"))
 
     def test_live_plan_needs_green(self):
         trade.save("rules.json", {**trade.rules(), "live_allowed": ["swing"]})
