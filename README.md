@@ -26,6 +26,16 @@ flowchart TD
     C -.-> M["backtest your rule"]
 ```
 
+## Look into the market
+
+Say `/trading-kit look into the market`.
+
+1. Checks overall market strength.
+2. With no stock named, shows a watchlist and asks which trade you have in mind.
+3. Runs the pre-trade check.
+4. Argues both sides: for, against, risk, events, and whether you are chasing.
+5. Ends with GREEN, RED or INCOMPLETE. The discussion can lower a verdict, never raise it.
+
 ## Pre-trade check
 
 Run before any trade. It gives one verdict:
