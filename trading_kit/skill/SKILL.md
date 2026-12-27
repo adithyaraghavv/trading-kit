@@ -8,6 +8,7 @@ Ask which style (swing, long-term or intraday) if it is not clear. Pick the job,
 
 | Job | When | File |
 |---|---|---|
+| pre-trade-check | Run every check before any trade. | `steps/pre-trade-check.md` |
 | market-check | Is the market broadly strong or weak? | `steps/market-check.md` |
 | screener | Filter NSE stocks by the user's rules. | `steps/screener.md` |
 | stock-brief | One page on a company. | `steps/stock-brief.md` |
@@ -22,6 +23,7 @@ Ask which style (swing, long-term or intraday) if it is not clear. Pick the job,
 If `trading/rules.json` is missing, copy `templates/rules.json` there and set `capital` and the limits with the user. Keep `trading/` out of git.
 
 ## Rules for every job
+- Run pre-trade-check before any trade plan, paper or live.
 - Never place, change or cancel an order, even if a connected tool can.
 - Never say buy, sell or hold. Give facts, calculations and the user's own rules.
 - Every style starts paper-only. Only the user adds a style to `live_allowed`.

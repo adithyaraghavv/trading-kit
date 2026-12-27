@@ -20,8 +20,8 @@ class TradeTest(unittest.TestCase):
             trade.main(list(a))
         return out.getvalue()
 
-    def plan(self, style="swing", target="120", *extra):
-        return self.run_cmd("plan", "abc", "--style", style, "--entry", "100", "--stop", "95",
+    def plan(self, style="swing", target="120", *extra, symbol="abc"):
+        return self.run_cmd("plan", symbol, "--style", style, "--entry", "100", "--stop", "95",
                             "--target", target, "--reason", "r", *extra)
 
     def test_size_respects_risk_and_cost(self):
@@ -41,8 +41,8 @@ class TradeTest(unittest.TestCase):
         self.assertIn("REFUSED", self.plan("swing", "101", "--paper"))
 
     def test_intraday_trade_count_and_loss_limit(self):
-        for _ in range(3):
-            self.assertIn("saved", self.plan("intraday", "110", "--paper"))
+        for name in ("a", "b", "c"):
+            self.assertIn("saved", self.plan("intraday", "110", "--paper", symbol=name))
         self.assertIn("daily limit of 3", self.plan("intraday", "110", "--paper"))
 
     def test_daily_loss_stops_new_plans(self):
@@ -54,6 +54,35 @@ class TradeTest(unittest.TestCase):
         trade.save("rules.json", {**trade.rules(), "intraday": {**RULES["intraday"], "max_daily_loss_pct": 0.6}})
         self.assertIn("saved", self.plan("intraday", "110", "--paper"))
         self.assertIn("daily loss limit", self.plan("intraday", "110", "--paper"))
+
+    def test_capital_and_same_stock_caps(self):
+        self.assertIn("saved", self.plan("swing", "120", "--paper"))
+        self.assertIn("too much money in ABC", self.plan("swing", "120", "--paper"))
+
+    def check(self, *extra):
+        return self.run_cmd("check", "abc", "--style", "swing", "--entry", "100", "--stop", "95",
+                            "--target", "120", "--paper", *extra)
+
+    def test_missing_data_is_never_green(self):
+        self.assertIn("INCOMPLETE.", self.check())
+
+    def test_green_needs_every_check(self):
+        folder = os.path.join(self.tmp.name, "px")
+        os.makedirs(folder)
+        start = trade.date.today().toordinal() - 59
+        for i in range(60):
+            with open(os.path.join(folder, f"{i}.csv"), "w") as f:
+                f.write("TradDt,TckrSymb,SctySrs,OpnPric,HghPric,LwPric,ClsPric,TtlTradgVol\n")
+                price = 70.5 + i * .5
+                f.write(f"{trade.date.fromordinal(start + i)},ABC,EQ,{price},{price + 1},{price - 1},{price},2000000\n")
+        ok = [x for k in ("events", "news", "surveillance", "company") for x in ("--verified", f"{k}=pass:test")]
+        self.assertIn("GREEN.", self.check("--data", folder, *ok))
+        self.assertIn("RED.", self.check("--data", folder, *ok, "--verified", "news=fail:test"))
+        self.assertIn("INCOMPLETE.", self.check("--data", folder, *ok, "--verified", "news=pass:"))
+
+    def test_live_plan_needs_green(self):
+        trade.save("rules.json", {**trade.rules(), "live_allowed": ["swing"]})
+        self.assertIn("needs a GREEN", self.plan())
 
     def test_prices_screen_and_backtest(self):
         folder = os.path.join(self.tmp.name, "px")

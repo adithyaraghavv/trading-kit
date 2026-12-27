@@ -26,6 +26,31 @@ flowchart TD
     C -.-> M["backtest your rule"]
 ```
 
+## Pre-trade check
+
+Run before any trade. It gives one verdict:
+
+- **GREEN:** every check below passed.
+- **RED:** at least one failed.
+- **INCOMPLETE:** something could not be checked.
+
+**GREEN does not mean the trade is safe or will profit.** It only means the listed checks passed.
+
+| Checked by the script | Verified by Claude with a source |
+|---|---|
+| Your rules: size, capital used, one-stock limit, reward to risk, daily loss | Results, dividend, split dates |
+| Price files are recent | Company news and announcements |
+| Price above its 50-day (long-term: 200-day) average; below it for a short | NSE surveillance lists |
+| Market breadth agrees with the direction | Debt, promoter pledge, auditor notes (not intraday) |
+| Enough trading in the stock | |
+| Entry within 3% of the last close | |
+| Stop outside normal daily movement | |
+| No unexplained large price jump | |
+
+Price checks need your bhavcopy folder. A live plan is refused without a GREEN check the same day.
+
+The script cannot tell whether a "verified" source is true, so open the sources before trusting a GREEN.
+
 ## Skills
 
 | Skill | What it does | Say |

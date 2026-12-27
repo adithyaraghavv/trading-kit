@@ -52,13 +52,20 @@ def pnl(r, t):
     return sign * (t["exit"] - t["entry"]) * t["qty"] - cost
 
 
-def plan_problems(r, trades, a, today, new_risk=0):
+def plan_problems(r, trades, a, today, new_risk=0, qty=0):
     s, out = r[a.style], []
     if a.side == "sell" and a.style != "intraday":
         out.append("short selling is only supported for intraday")
     if not a.paper and a.style not in r["live_allowed"]:
         out.append(f"{a.style} is paper-only; add it to live_allowed in rules.json after reviewing paper results")
     mine = [t for t in trades if t["style"] == a.style and t["paper"] == a.paper]
+    held = [t for t in trades if t["exit"] is None and t["paper"] == a.paper]
+    value = qty * a.entry
+    if sum(t["qty"] * t["entry"] for t in held) + value > r["capital"]:
+        out.append("open trades plus this one would use more than your capital")
+    same = sum(t["qty"] * t["entry"] for t in held if t["symbol"] == a.symbol.upper())
+    if same + value > r["capital"] * s["max_position_pct"] / 100:
+        out.append(f"too much money in {a.symbol.upper()}")
     if a.style != "longterm":
         if a.target is None:
             out.append("a target is required")
@@ -78,6 +85,72 @@ def plan_problems(r, trades, a, today, new_risk=0):
         if lost >= limit or lost + at_risk + new_risk > limit:
             out.append(f"daily loss limit of {limit:.0f} would be passed")
     return out
+
+
+# Checks a script cannot make. Each needs a result and where it was verified.
+MANUAL = {
+    "events": "no results, dividend, split or bonus date inside the holding period",
+    "news": "no serious company news or exchange announcement",
+    "surveillance": "not on an NSE surveillance list (ASM or GSM)",
+    "company": "debt, promoter pledge and auditor notes are acceptable",
+}
+
+
+def manual_keys(style):
+    return ["events", "news", "surveillance"] + ([] if style == "intraday" else ["company"])
+
+
+def data_checks(data, symbol, style, entry, stop, qty, today, side="buy"):
+    """(name, True/False/None, detail). None means it could not be checked."""
+    names = ["fresh prices", "price trend", "market breadth", "liquidity", "entry near last price", "stop distance", "no unadjusted jump"]
+    if style == "longterm":
+        names.remove("stop distance")
+    days = 200 if style == "longterm" else 50
+    rows = (data or {}).get(symbol)
+    if not rows or len(rows) < days:
+        return [(n, None, f"needs {days} days of price files for {symbol}") for n in names]
+    last = rows[-1]
+    age = (date.fromisoformat(today) - date.fromisoformat(last["date"])).days
+    average = sum(x["close"] for x in rows[-days:]) / days
+    turnover = sum(x["close"] * x["volume"] for x in rows[-20:]) / 20
+    volume = sum(x["volume"] for x in rows[-20:]) / 20
+    pct, _ = breadth(data, 50)
+    gap = abs(entry / last["close"] - 1) * 100
+    found = {
+        "fresh prices": (0 <= age <= 4, f"latest file {last['date']}"),
+        "price trend": ((last["close"] > average) == (side == "buy") and last["close"] != average, f"close {last['close']:.2f}, {days}-day average {average:.2f}"),
+        "market breadth": (pct >= 50 if side == "buy" else pct <= 50, f"{pct:.0f}% of stocks above their 50-day average"),
+        "liquidity": (turnover >= 5e7 and qty <= volume / 100, f"average daily turnover {turnover:.0f}"),
+        "entry near last price": (gap <= 3, f"{gap:.1f}% from last close"),
+        "no unadjusted jump": (not suspicious(rows[-days:]), "no one-day move over 35%"),
+    }
+    if "stop distance" in names:
+        ranges = [max(b["high"] - b["low"], abs(b["high"] - a["close"]), abs(b["low"] - a["close"]))
+                  for a, b in zip(rows[-15:], rows[-14:])]
+        usual = sum(ranges) / len(ranges)
+        # An intraday stop is compared with half the usual daily range.
+        need = usual / 2 if style == "intraday" else usual
+        found["stop distance"] = (abs(entry - stop) >= need, f"stop {abs(entry - stop):.2f} away, needs {need:.2f}")
+    return [(n, *found[n]) for n in names]
+
+
+def manual_checks(style, given):
+    out = []
+    for key in manual_keys(style):
+        result, _, source = given.get(key, "").partition(":")
+        ok = {"pass": True, "fail": False}.get(result) if source.strip() else None
+        out.append((key, ok, f"{MANUAL[key]} [{source.strip() or 'not verified'}]"))
+    return out
+
+
+def verdict(results):
+    if any(ok is False for _, ok, _ in results):
+        return "RED"
+    return "INCOMPLETE" if any(ok is None for _, ok, _ in results) else "GREEN"
+
+
+def ticket(a, today):
+    return [today, a.symbol.upper(), a.style, a.side, a.entry, a.stop, a.target]
 
 
 COLUMNS = {
@@ -176,8 +249,12 @@ def backtest(rows, entry_days, exit_days, cost_pct):
 def main(argv=None):
     p = argparse.ArgumentParser()
     s = p.add_subparsers(dest="cmd", required=True)
-    for name in ("size", "plan"):
+    for name in ("size", "plan", "check"):
         a = s.add_parser(name)
+        if name == "check":
+            a.add_argument("symbol"); a.add_argument("--target", type=float); a.add_argument("--data")
+            a.add_argument("--verified", action="append", default=[], metavar="key=pass|fail:source")
+            a.add_argument("--paper", action="store_true")
         if name == "plan":
             a.add_argument("symbol"); a.add_argument("--reason", required=True)
             a.add_argument("--target", type=float); a.add_argument("--paper", action="store_true")
@@ -201,7 +278,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     today = date.today().isoformat()
 
-    if args.cmd in ("size", "plan"):
+    if args.cmd in ("size", "plan", "check"):
         r = rules()
         qty = size(r, args.style, args.entry, args.stop, args.side)
         risk = abs(args.entry - args.stop) * qty if args.stop else None
@@ -210,9 +287,27 @@ def main(argv=None):
             print(summary)
             return
         trades = load("journal.json", [])
-        problems = plan_problems(r, trades, args, today, risk or 0)
+        problems = plan_problems(r, trades, args, today, risk or 0, qty)
         if qty < 1:
             problems.append("the limits allow zero shares")
+        if args.cmd == "check":
+            # The paper-only setting is about live orders, not the quality of the trade.
+            problems = [x for x in problems if "paper-only" not in x]
+            results = [("your rules", not problems, "; ".join(problems) or summary)]
+            data = read_prices(args.data) if args.data else None
+            results += data_checks(data, args.symbol.upper(), args.style, args.entry, args.stop, qty, today, args.side)
+            results += manual_checks(args.style, dict(v.split("=", 1) for v in args.verified if "=" in v))
+            for name, ok, detail in results:
+                print(f"[{'PASS' if ok else 'FAIL' if ok is False else '????'}] {name}: {detail}")
+            colour = verdict(results)
+            if colour == "GREEN":
+                green = load("green.json", [])
+                green.append(ticket(args, today))
+                save("green.json", green)
+            print(f"{colour}. GREEN means the listed checks passed, not that the trade is safe or will profit.")
+            return
+        if not args.paper and ticket(args, today) not in load("green.json", []):
+            problems.append("a live plan needs a GREEN check today with the same entry, stop and target")
         if problems:
             print("REFUSED: " + "; ".join(problems))
             return
